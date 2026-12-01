@@ -29,22 +29,30 @@ jobs:
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
           SITE_URL: ${{ secrets.SITE_URL }}
 
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          SMTP_SECURE: ${{ secrets.SMTP_SECURE }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          CONTACT_TO_EMAIL: ${{ secrets.CONTACT_TO_EMAIL }}
+
         with:
           host: ${{ secrets.HOST }}
           username: ${{ secrets.USERNAME }}
           password: ${{ secrets.PASSWORD }}
           port: 22
 
-          envs: BACKEND_PORT,NODE_ENV,CLIENT_ORIGIN,MONGODB_URI,JWT_SECRET,ADMIN_EMAIL,ADMIN_PASSWORD,SITE_URL
+          envs: BACKEND_PORT,NODE_ENV,CLIENT_ORIGIN,MONGODB_URI,JWT_SECRET,ADMIN_EMAIL,ADMIN_PASSWORD,SITE_URL,SMTP_HOST,SMTP_PORT,SMTP_USER,SMTP_PASS,SMTP_SECURE,MAIL_FROM,CONTACT_TO_EMAIL
 
           script: |
             set -e
 
-            echo "Starting Backend Deployment..."
+            echo "Starting Waste Care Links Backend Deployment..."
 
             cd /var/www/wastecarelinks/backend
 
-            echo "Pulling Latest Code..."
+            echo "Pulling Latest Backend Code..."
 
             git fetch origin main
             git reset --hard origin/main
@@ -60,18 +68,26 @@ jobs:
             export ADMIN_PASSWORD="$ADMIN_PASSWORD"
             export SITE_URL="$SITE_URL"
 
+            export SMTP_HOST="$SMTP_HOST"
+            export SMTP_PORT="$SMTP_PORT"
+            export SMTP_USER="$SMTP_USER"
+            export SMTP_PASS="$SMTP_PASS"
+            export SMTP_SECURE="$SMTP_SECURE"
+            export MAIL_FROM="$MAIL_FROM"
+            export CONTACT_TO_EMAIL="$CONTACT_TO_EMAIL"
+
             echo "========== BACKEND ENV CHECK =========="
 
-            echo "PORT: $PORT"
-            echo "NODE_ENV: $NODE_ENV"
-            echo "CLIENT_ORIGIN: $CLIENT_ORIGIN"
-            echo "SITE_URL: $SITE_URL"
+            echo "PORT: ${PORT:-MISSING}"
+            echo "NODE_ENV: ${NODE_ENV:-MISSING}"
+            echo "CLIENT_ORIGIN: ${CLIENT_ORIGIN:-MISSING}"
+            echo "SITE_URL: ${SITE_URL:-MISSING}"
 
-            for VAR in MONGODB_URI JWT_SECRET ADMIN_EMAIL ADMIN_PASSWORD; do
+            for VAR in MONGODB_URI JWT_SECRET ADMIN_EMAIL ADMIN_PASSWORD SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS SMTP_SECURE MAIL_FROM CONTACT_TO_EMAIL; do
               if [ -n "$(printenv "$VAR")" ]; then
                 echo "$VAR: SET (VALUE HIDDEN)"
               else
-                echo "$VAR: MISSING"
+                echo "$VAR: NOT SET"
               fi
             done
 
@@ -101,4 +117,11 @@ jobs:
 
             pm2 status wastecarelinks-backend
 
+            echo "Testing Backend Health..."
+
+            sleep 3
+
+            curl -fsS http://127.0.0.1:${PORT}/api/health
+
+            echo ""
             echo "Backend Deployment Completed Successfully!"
