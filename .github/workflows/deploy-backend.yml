@@ -1,0 +1,104 @@
+name: Waste Care Links Backend CI/CD
+
+on:
+  push:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    name: Deploy Backend to Contabo VPS
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Backend Repository
+        uses: actions/checkout@v4
+
+      - name: Deploy Backend on Contabo
+        uses: appleboy/ssh-action@v1.2.2
+
+        env:
+          BACKEND_PORT: ${{ secrets.BACKEND_PORT }}
+          NODE_ENV: ${{ secrets.NODE_ENV }}
+          CLIENT_ORIGIN: ${{ secrets.CLIENT_ORIGIN }}
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          SITE_URL: ${{ secrets.SITE_URL }}
+
+        with:
+          host: ${{ secrets.HOST }}
+          username: ${{ secrets.USERNAME }}
+          password: ${{ secrets.PASSWORD }}
+          port: 22
+
+          envs: BACKEND_PORT,NODE_ENV,CLIENT_ORIGIN,MONGODB_URI,JWT_SECRET,ADMIN_EMAIL,ADMIN_PASSWORD,SITE_URL
+
+          script: |
+            set -e
+
+            echo "Starting Backend Deployment..."
+
+            cd /var/www/wastecarelinks/backend
+
+            echo "Pulling Latest Code..."
+
+            git fetch origin main
+            git reset --hard origin/main
+
+            echo "Setting Environment Variables..."
+
+            export PORT="$BACKEND_PORT"
+            export NODE_ENV="$NODE_ENV"
+            export CLIENT_ORIGIN="$CLIENT_ORIGIN"
+            export MONGODB_URI="$MONGODB_URI"
+            export JWT_SECRET="$JWT_SECRET"
+            export ADMIN_EMAIL="$ADMIN_EMAIL"
+            export ADMIN_PASSWORD="$ADMIN_PASSWORD"
+            export SITE_URL="$SITE_URL"
+
+            echo "========== BACKEND ENV CHECK =========="
+
+            echo "PORT: $PORT"
+            echo "NODE_ENV: $NODE_ENV"
+            echo "CLIENT_ORIGIN: $CLIENT_ORIGIN"
+            echo "SITE_URL: $SITE_URL"
+
+            for VAR in MONGODB_URI JWT_SECRET ADMIN_EMAIL ADMIN_PASSWORD; do
+              if [ -n "$(printenv "$VAR")" ]; then
+                echo "$VAR: SET (VALUE HIDDEN)"
+              else
+                echo "$VAR: MISSING"
+              fi
+            done
+
+            echo "======================================="
+
+            echo "Installing Dependencies..."
+
+            if [ -f package-lock.json ]; then
+              npm ci --omit=dev
+            else
+              npm install --omit=dev
+            fi
+
+            echo "Starting Backend with PM2..."
+
+            if pm2 describe wastecarelinks-backend > /dev/null 2>&1; then
+              pm2 restart wastecarelinks-backend --update-env
+            else
+              pm2 start npm \
+                --name wastecarelinks-backend \
+                -- start
+            fi
+
+            pm2 save
+
+            echo "Checking Backend Status..."
+
+            pm2 status wastecarelinks-backend
+
+            echo "Backend Deployment Completed Successfully!"

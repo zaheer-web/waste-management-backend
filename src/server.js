@@ -1,0 +1,15 @@
+import 'dotenv/config';
+import express from 'express'; import cors from 'cors'; import helmet from 'helmet'; import rateLimit from 'express-rate-limit'; import path from 'path';
+import { connectDB } from './config/db.js'; import enquiryRoutes from './routes/enquiryRoutes.js'; import blogRoutes from './routes/blogRoutes.js'; import adminRoutes from './routes/adminRoutes.js'; import { errorHandler } from './middleware/errorHandler.js';
+const app=express(); const allowedOrigins=(process.env.CLIENT_ORIGIN||'http://localhost:5173').split(',').map(v=>v.trim());
+app.use(helmet({crossOriginResourcePolicy:{policy:'cross-origin'}}));
+app.use(cors({origin(origin,cb){if(!origin||allowedOrigins.includes('*')||allowedOrigins.includes(origin))return cb(null,true);return cb(new Error('Origin not allowed by CORS'));}}));
+app.use(express.json({limit:'2mb'})); app.use(express.urlencoded({extended:true,limit:'2mb'}));
+app.use('/uploads',express.static(path.resolve('uploads')));
+app.use('/api/enquiries',rateLimit({windowMs:15*60*1000,limit:30,standardHeaders:'draft-7',legacyHeaders:false}));
+app.use('/api/admin/login',rateLimit({windowMs:15*60*1000,limit:10,standardHeaders:'draft-7',legacyHeaders:false}));
+app.get('/api/health',(req,res)=>res.json({success:true,message:'Waste Care Links API is running.'}));
+app.use('/api/enquiries',enquiryRoutes); app.use('/api/admin',adminRoutes); app.use('/api/blogs',blogRoutes);
+app.get('/api/seo/sitemap.xml',async(req,res)=>{try{const mongoose=(await import('mongoose')).default;const Blog=(await import('./models/Blog.js')).default;const base=(process.env.SITE_URL||'https://wastecarelinks.com').replace(/\/$/,'');const blogs=mongoose.connection.readyState===1?await Blog.find({status:'published'}).select('slug updatedAt').lean():[];const urls=['','/about','/services','/scrap-trading','/contact','/blog',...blogs.map(b=>`/blog/${b.slug}`)];const xml=`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map(u=>`<url><loc>${base}${u}</loc></url>`).join('')}</urlset>`;res.type('application/xml').send(xml);}catch(e){res.status(500).send('Unable to generate sitemap');}});
+app.use(errorHandler);
+const port=process.env.PORT||5000; connectDB().catch(err=>console.error('MongoDB connection failed:',err.message)); app.listen(port,()=>console.log(`Waste Care Links API listening on ${port}`));

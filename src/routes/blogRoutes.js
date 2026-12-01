@@ -1,0 +1,13 @@
+import { Router } from 'express';
+import multer from 'multer';
+import path from 'path';
+import fs from 'fs';
+import { adminAuth } from '../middleware/adminAuth.js';
+import { listPublished, getPublishedBySlug, adminList, createBlog, updateBlog, deleteBlog } from '../controllers/blogController.js';
+const router=Router();
+const uploadDir=path.resolve('uploads/blogs'); fs.mkdirSync(uploadDir,{recursive:true});
+const storage=multer.diskStorage({destination:(req,file,cb)=>cb(null,uploadDir),filename:(req,file,cb)=>{const ext=path.extname(file.originalname).toLowerCase();cb(null,`${Date.now()}-${Math.round(Math.random()*1e9)}${ext}`);}});
+const upload=multer({storage,limits:{fileSize:5*1024*1024},fileFilter:(req,file,cb)=>{if(!['image/jpeg','image/png','image/webp','image/avif'].includes(file.mimetype)) return cb(new Error('Only JPG, PNG, WEBP or AVIF images are allowed.'));cb(null,true);}});
+router.get('/',listPublished); router.get('/admin/all',adminAuth,adminList); router.get('/:slug',getPublishedBySlug);
+router.post('/',adminAuth,upload.single('coverImage'),createBlog); router.put('/:id',adminAuth,upload.single('coverImage'),updateBlog); router.delete('/:id',adminAuth,deleteBlog);
+export default router;
