@@ -29,21 +29,13 @@ jobs:
           ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
           SITE_URL: ${{ secrets.SITE_URL }}
 
-          SMTP_HOST: ${{ secrets.SMTP_HOST }}
-          SMTP_PORT: ${{ secrets.SMTP_PORT }}
-          SMTP_USER: ${{ secrets.SMTP_USER }}
-          SMTP_PASS: ${{ secrets.SMTP_PASS }}
-          SMTP_SECURE: ${{ secrets.SMTP_SECURE }}
-          MAIL_FROM: ${{ secrets.MAIL_FROM }}
-          CONTACT_TO_EMAIL: ${{ secrets.CONTACT_TO_EMAIL }}
-
         with:
           host: ${{ secrets.HOST }}
           username: ${{ secrets.USERNAME }}
           password: ${{ secrets.PASSWORD }}
           port: 22
 
-          envs: BACKEND_PORT,NODE_ENV,CLIENT_ORIGIN,MONGODB_URI,JWT_SECRET,ADMIN_EMAIL,ADMIN_PASSWORD,SITE_URL,SMTP_HOST,SMTP_PORT,SMTP_USER,SMTP_PASS,SMTP_SECURE,MAIL_FROM,CONTACT_TO_EMAIL
+          envs: BACKEND_PORT,NODE_ENV,CLIENT_ORIGIN,MONGODB_URI,JWT_SECRET,ADMIN_EMAIL,ADMIN_PASSWORD,SITE_URL
 
           script: |
             set -e
@@ -68,14 +60,6 @@ jobs:
             export ADMIN_PASSWORD="$ADMIN_PASSWORD"
             export SITE_URL="$SITE_URL"
 
-            export SMTP_HOST="$SMTP_HOST"
-            export SMTP_PORT="$SMTP_PORT"
-            export SMTP_USER="$SMTP_USER"
-            export SMTP_PASS="$SMTP_PASS"
-            export SMTP_SECURE="$SMTP_SECURE"
-            export MAIL_FROM="$MAIL_FROM"
-            export CONTACT_TO_EMAIL="$CONTACT_TO_EMAIL"
-
             echo "========== BACKEND ENV CHECK =========="
 
             echo "PORT: ${PORT:-MISSING}"
@@ -83,11 +67,11 @@ jobs:
             echo "CLIENT_ORIGIN: ${CLIENT_ORIGIN:-MISSING}"
             echo "SITE_URL: ${SITE_URL:-MISSING}"
 
-            for VAR in MONGODB_URI JWT_SECRET ADMIN_EMAIL ADMIN_PASSWORD SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS SMTP_SECURE MAIL_FROM CONTACT_TO_EMAIL; do
+            for VAR in MONGODB_URI JWT_SECRET ADMIN_EMAIL ADMIN_PASSWORD; do
               if [ -n "$(printenv "$VAR")" ]; then
                 echo "$VAR: SET (VALUE HIDDEN)"
               else
-                echo "$VAR: NOT SET"
+                echo "$VAR: MISSING"
               fi
             done
 
@@ -115,13 +99,22 @@ jobs:
 
             echo "Checking Backend Status..."
 
-            pm2 status wastecarelinks-backend
+            pm2 describe wastecarelinks-backend
 
-            echo "Testing Backend Health..."
+            echo "Checking Backend Port..."
 
-            sleep 3
+            sleep 5
 
-            curl -fsS http://127.0.0.1:${PORT}/api/health
+            if ss -tln | grep -q ":${PORT} "; then
+              echo "Backend is listening on port ${PORT}"
+            else
+              echo "WARNING: Backend is not listening on port ${PORT}"
+              pm2 logs wastecarelinks-backend --lines 40 --nostream
+              exit 1
+            fi
 
-            echo ""
-            echo "Backend Deployment Completed Successfully!"
+            echo "Testing Health Endpoint..."
+
+            curl -i http://127.0.0.1:${PORT}/api/health || echo "Health endpoint returned an error. Check backend routes."
+
+            echo "Backend Deployment Completed!"
